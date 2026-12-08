@@ -1,0 +1,23 @@
+{
+  "Dense network": {
+    "test_accuracy": 0.9781,
+    "parameters": 235146,
+    "epochs": 6,
+    "classes": 10,
+    "dataset": "MNIST"
+  },
+  "CNN": {
+    "test_accuracy": 0.9919,
+    "parameters": 271498,
+    "epochs": 10,
+    "classes": 10,
+    "dataset": "MNIST"
+  },
+  "Letters + digits CNN": {
+    "test_accuracy": 0.8897,
+    "parameters": 487215,
+    "epochs": 14,
+    "classes": 47,
+    "dataset": "EMNIST Balanced"
+  }
+}
