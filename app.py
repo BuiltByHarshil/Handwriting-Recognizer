@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import streamlit as st
 import tensorflow as tf
 from streamlit_drawable_canvas import st_canvas
@@ -18,6 +17,7 @@ RESULTS_FILE = ROOT / "results.json"
 
 DIGIT_CLASSES = 10
 EMNIST_LABELS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabdefghnqrt"
+GITHUB_URL = ""  # Optional: set your repo URL, e.g. "https://github.com/username/repo"
 
 st.set_page_config(
     page_title="Handwriting Recognizer",
@@ -206,54 +206,134 @@ def load_letter_model() -> tf.keras.Model:
     return tf.keras.models.load_model(MODELS_DIR / "emnist_cnn.keras")
 
 
+def render_top_bar() -> None:
+    title_col, link_col = st.columns([5, 1], vertical_alignment="center")
+    with title_col:
+        st.markdown(
+            "<h1 style='margin:0;font-size:2rem;font-weight:750;letter-spacing:-0.02em;'>"
+            "Handwriting Recognizer</h1>",
+            unsafe_allow_html=True,
+        )
+    with link_col:
+        if GITHUB_URL:
+            st.markdown(
+                f"<div style='text-align:right;'>"
+                f"<a class='github-link' href='{GITHUB_URL}' target='_blank'>GitHub Repository</a>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+
 def render_sidebar() -> None:
     with st.sidebar:
-        st.header("About")
-        st.write("**Digits (0–9):** Dense network and CNN trained on MNIST.")
-        st.write(
-            "**Letters + digits (47 classes):** CNN trained on EMNIST Balanced "
-            "(digits, uppercase letters, and merged lowercase forms)."
+        st.markdown(
+            """
+            <div class="panel-card">
+                <div class="panel-title">About</div>
+                <p style="font-size:0.86rem;color:#cbd5e1;margin:0 0 0.7rem 0;line-height:1.45;">
+                    <strong style="color:#f8fafc;">Digits (0–9):</strong> Dense network and CNN trained on MNIST.
+                </p>
+                <p style="font-size:0.86rem;color:#cbd5e1;margin:0;line-height:1.45;">
+                    <strong style="color:#f8fafc;">Letters + digits (47 classes):</strong> CNN trained on EMNIST Balanced
+                    (digits, uppercase letters, and merged lowercase forms).
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-        st.divider()
-        st.subheader("Evaluated test accuracy")
+
+        st.markdown('<div class="panel-card"><div class="panel-title">Model Benchmarks</div>', unsafe_allow_html=True)
         if not RESULTS_FILE.is_file():
             st.caption("No `results.json` found yet.")
+            st.markdown("</div>", unsafe_allow_html=True)
             return
+
         try:
             results = json.loads(RESULTS_FILE.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
             st.warning("Unable to parse `results.json`.")
+            st.markdown("</div>", unsafe_allow_html=True)
             return
 
         if isinstance(results, dict) and results:
             for name, entry in results.items():
                 if isinstance(entry, dict) and "test_accuracy" in entry:
-                    acc = float(entry["test_accuracy"]) * 100
+                    acc_pct = float(entry["test_accuracy"]) * 100.0
+                    bar_w = max(0.0, min(100.0, acc_pct))
                     params = entry.get("parameters")
-                    suffix = f" ({int(params):,} params)" if isinstance(params, (int, float)) else ""
-                    st.write(f"**{name}:** {acc:.2f}%{suffix}")
+                    params_html = (
+                        f"<div class='params-sub'>({int(params):,} params)</div>"
+                        if isinstance(params, (int, float))
+                        else "<div class='params-sub'></div>"
+                    )
+                    st.markdown(
+                        f"""
+                        <div class="benchmark-row">
+                            <div class="benchmark-header">
+                                <span>{name}</span>
+                                <span class="acc-pill">{acc_pct:.2f}%</span>
+                            </div>
+                            {params_html}
+                            <div class="bar-track">
+                                <div class="bar-fill-green" style="width:{bar_w:.1f}%;"></div>
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
         else:
             st.caption("No model metrics recorded yet.")
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
-def render_prediction_card(label: str, confidence: float, low_conf_text: str) -> None:
+def render_prob_bars(labels: list[str], probs: np.ndarray, max_rows: int | None = None) -> None:
+    order = np.argsort(probs)[::-1]
+    if max_rows is not None:
+        order = order[:max_rows]
+
+    st.markdown('<div class="section-label">Probability distribution</div>', unsafe_allow_html=True)
+    for idx in order:
+        i = int(idx)
+        pct = float(probs[i]) * 100.0
+        width = max(0.0, min(100.0, pct))
+        st.markdown(
+            f"""
+            <div class="prob-row">
+                <div class="prob-meta">
+                    <span class="prob-label">{labels[i]}</span>
+                    <span class="prob-val">{pct:.1f}%</span>
+                </div>
+                <div class="bar-track">
+                    <div class="bar-fill-blue" style="width:{width:.1f}%;"></div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
+def render_top_card(label: str, confidence: float, model_name: str) -> None:
+    low_conf = confidence < 0.50
+    badge_cls = "conf-badge conf-badge-low" if low_conf else "conf-badge"
     st.markdown(
         f"""
-        <div class="pred-card">
-            <div class="pred-meta">Top prediction</div>
-            <div class="pred-glyph">{label}</div>
-            <div class="pred-meta">Confidence: {confidence:.1%}</div>
+        <div class="top-pred-box">
+            <div class="top-pred-kicker">Top Prediction</div>
+            <div class="top-pred-char">{label}</div>
+            <span class="{badge_cls}">{confidence * 100:.1f}% confident</span>
+            <div class="top-pred-model">Model: {model_name}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    if confidence < 0.50:
-        st.warning(low_conf_text)
+    if low_conf:
+        st.warning("Low confidence — try drawing bolder or clearer.")
 
 
 def main() -> None:
-    st.title("Handwriting Recognizer")
-    st.caption("Draw a single digit or character on the canvas.")
+    st.session_state.setdefault("canvas_key_id", 0)
+
+    render_top_bar()
     render_sidebar()
 
     has_digits = (MODELS_DIR / "cnn.keras").is_file() and (MODELS_DIR / "dense.keras").is_file()
@@ -263,7 +343,7 @@ def main() -> None:
     if has_digits:
         modes.append("Digits (0-9)")
     if has_letters:
-        modes.append("Letters + digits")
+        modes.append("Letters + digits (47 classes)")
 
     if not modes:
         st.error(
@@ -272,12 +352,25 @@ def main() -> None:
         )
         st.stop()
 
-    selected_mode = st.radio("Recognition mode", modes, horizontal=True)
-    letters_mode = selected_mode == "Letters + digits"
+    left, right = st.columns([1.05, 1.35], gap="large")
 
-    left, right = st.columns([1, 2], gap="large")
     with left:
-        brush_size = st.slider("Brush size", min_value=10, max_value=30, value=18)
+        st.markdown('<div class="panel-card"><div class="panel-title">Draw Here</div>', unsafe_allow_html=True)
+
+        selected_mode = st.radio("Recognition mode", modes, horizontal=True)
+        letters_mode = selected_mode.startswith("Letters")
+
+        slider_col, val_col = st.columns([4, 1], vertical_alignment="bottom")
+        with slider_col:
+            brush_size = st.slider("Brush size", min_value=10, max_value=30, value=18)
+        with val_col:
+            st.markdown(
+                f"<div style='text-align:right;background:#1e293b;border:1px solid rgba(148,163,184,0.25);"
+                f"border-radius:8px;padding:0.3rem 0.5rem;font-size:0.85rem;font-weight:600;margin-bottom:0.65rem;'>"
+                f"{brush_size}px</div>",
+                unsafe_allow_html=True,
+            )
+
         canvas = st_canvas(
             stroke_width=brush_size,
             stroke_color="#FFFFFF",
@@ -287,16 +380,33 @@ def main() -> None:
             drawing_mode="freedraw",
             update_streamlit=True,
             return_image_data=True,
-            key="canvas",
+            key=f"canvas_{st.session_state['canvas_key_id']}",
         )
-        st.caption("Click the trash icon below the canvas to clear.")
+
+        btn_clear, btn_reset = st.columns([2, 1])
+        with btn_clear:
+            if st.button("Clear Canvas", use_container_width=True):
+                st.session_state["canvas_key_id"] += 1
+                st.rerun()
+        with btn_reset:
+            if st.button("Reset", use_container_width=True):
+                st.session_state["canvas_key_id"] += 1
+                st.rerun()
+
+        st.markdown("</div>", unsafe_allow_html=True)
 
     raw_img = canvas.image_data if canvas is not None else None
     processed = preprocess(raw_img, mode="emnist" if letters_mode else "mnist")
 
     with right:
+        st.markdown(
+            '<div class="panel-card"><div class="panel-title">Real-time Predictions</div>',
+            unsafe_allow_html=True,
+        )
+
         if processed is None:
-            st.info("Draw a character to view live predictions.")
+            st.info("Draw a single digit or character on the canvas to see live predictions.")
+            st.markdown("</div>", unsafe_allow_html=True)
             return
 
         batch = processed.reshape(1, 28, 28, 1).astype(np.float32)
@@ -310,59 +420,67 @@ def main() -> None:
                     f"Model outputs {len(probs)} classes, expected {len(EMNIST_LABELS)}. "
                     "Re-run `python train_letters.py`."
                 )
+                st.markdown("</div>", unsafe_allow_html=True)
                 return
 
-            top5_idx = np.argsort(probs)[::-1][:5]
-            best_idx = int(top5_idx[0])
+            best_idx = int(np.argmax(probs))
             best_conf = float(probs[best_idx])
 
-            c_img, c_pred = st.columns([1, 2])
-            with c_img:
-                st.markdown("**Preprocessed (28×28)**")
+            top_left, top_right = st.columns([1, 1.2], gap="medium", vertical_alignment="center")
+            with top_left:
+                st.markdown('<div class="section-label">Preprocessed Input</div>', unsafe_allow_html=True)
                 st.image(preview, width=140, clamp=True)
-                st.caption("Box-centered (24 px max)")
-            with c_pred:
-                render_prediction_card(
-                    EMNIST_LABELS[best_idx],
-                    best_conf,
-                    "Low confidence — try drawing bolder or clearer.",
-                )
-                st.bar_chart(
-                    pd.DataFrame(
-                        {"Probability": probs[top5_idx]},
-                        index=[EMNIST_LABELS[int(i)] for i in top5_idx],
-                    ),
-                    height=220,
-                )
+                st.caption("28×28\nBox-centered (EMNIST)")
+            with top_right:
+                render_top_card(EMNIST_LABELS[best_idx], best_conf, "EMNIST CNN")
+
+            st.markdown("<div style='height:0.6rem;'></div>", unsafe_allow_html=True)
+            render_prob_bars(list(EMNIST_LABELS), probs, max_rows=6)
         else:
             digit_models = load_digit_models()
-            cols = st.columns(len(digit_models) + 1)
+            cnn_model = digit_models["CNN"]
+            cnn_probs = cnn_model(batch, training=False).numpy()[0]
+            if len(cnn_probs) != DIGIT_CLASSES:
+                st.error(
+                    f"CNN outputs {len(cnn_probs)} classes, expected {DIGIT_CLASSES}. "
+                    "Re-run `python train_digits.py`."
+                )
+                st.markdown("</div>", unsafe_allow_html=True)
+                return
 
-            with cols[0]:
-                st.markdown("**Preprocessed (28×28)**")
+            cnn_pred = int(np.argmax(cnn_probs))
+            cnn_conf = float(cnn_probs[cnn_pred])
+
+            top_left, top_right = st.columns([1, 1.2], gap="medium", vertical_alignment="center")
+            with top_left:
+                st.markdown('<div class="section-label">Preprocessed Input</div>', unsafe_allow_html=True)
                 st.image(preview, width=140, clamp=True)
-                st.caption("Mass-centered (20 px max)")
+                st.caption("28×28\nMass-centered (MNIST)")
+            with top_right:
+                render_top_card(str(cnn_pred), cnn_conf, "CNN")
 
-            for col, (name, model) in zip(cols[1:], digit_models.items()):
-                probs = model(batch, training=False).numpy()[0]
-                if len(probs) != DIGIT_CLASSES:
-                    st.error(
-                        f"{name} outputs {len(probs)} classes, expected {DIGIT_CLASSES}. "
-                        "Re-run `python train_digits.py`."
+            st.markdown("<div style='height:0.6rem;'></div>", unsafe_allow_html=True)
+            render_prob_bars([str(i) for i in range(DIGIT_CLASSES)], cnn_probs, max_rows=5)
+
+            dense_model = digit_models.get("Dense network")
+            if dense_model is not None:
+                dense_probs = dense_model(batch, training=False).numpy()[0]
+                if len(dense_probs) == DIGIT_CLASSES:
+                    dense_pred = int(np.argmax(dense_probs))
+                    dense_conf = float(dense_probs[dense_pred]) * 100.0
+                    st.markdown(
+                        f"""
+                        <div class="secondary-model-card">
+                            <div style="font-weight:700;font-size:0.95rem;color:#f1f5f9;">Dense Network</div>
+                            <div style="font-size:0.86rem;color:#cbd5e1;margin-top:0.2rem;">
+                                <strong>{dense_pred}</strong> ({dense_conf:.1f}% confident)
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
                     )
-                    return
-                pred = int(np.argmax(probs))
-                conf = float(probs[pred])
-                with col:
-                    st.markdown(f"**{name}**")
-                    render_prediction_card(str(pred), conf, "Low confidence")
-                    st.bar_chart(
-                        pd.DataFrame(
-                            {"Probability": probs},
-                            index=[str(i) for i in range(DIGIT_CLASSES)],
-                        ),
-                        height=220,
-                    )
+
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
 if __name__ == "__main__":
