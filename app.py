@@ -1,4 +1,4 @@
-    
+"""Streamlit app for live digit (0-9) and EMNIST character (47-class) recognition."""
 from __future__ import annotations
 
 import json
@@ -16,9 +16,43 @@ ROOT = Path(__file__).resolve().parent
 MODELS_DIR = ROOT / "models"
 RESULTS_FILE = ROOT / "results.json"
 
+DIGIT_CLASSES = 10
 EMNIST_LABELS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabdefghnqrt"
 
-st.set_page_config(page_title="Handwriting Recognizer", page_icon="✏️", layout="wide")
+st.set_page_config(
+    page_title="Handwriting Recognizer",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown(
+    """
+    <style>
+        .block-container {
+            padding-top: 2rem;
+            padding-bottom: 2rem;
+        }
+        .pred-card {
+            background: rgba(128, 128, 128, 0.08);
+            border: 1px solid rgba(128, 128, 128, 0.2);
+            border-radius: 12px;
+            padding: 0.9rem 1.15rem;
+            margin-bottom: 0.75rem;
+        }
+        .pred-glyph {
+            font-size: 60px;
+            font-weight: 700;
+            line-height: 1.05;
+            margin: 0.15rem 0;
+        }
+        .pred-meta {
+            font-size: 0.88rem;
+            opacity: 0.82;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_resource(show_spinner="Loading digit models...")
@@ -56,9 +90,27 @@ def render_sidebar() -> None:
         if isinstance(results, dict) and results:
             for name, entry in results.items():
                 if isinstance(entry, dict) and "test_accuracy" in entry:
-                    st.write(f"**{name}:** {float(entry['test_accuracy']) * 100:.2f}%")
+                    acc = float(entry["test_accuracy"]) * 100
+                    params = entry.get("parameters")
+                    suffix = f" ({int(params):,} params)" if isinstance(params, (int, float)) else ""
+                    st.write(f"**{name}:** {acc:.2f}%{suffix}")
         else:
             st.caption("No model metrics recorded yet.")
+
+
+def render_prediction_card(label: str, confidence: float, low_conf_text: str) -> None:
+    st.markdown(
+        f"""
+        <div class="pred-card">
+            <div class="pred-meta">Top prediction</div>
+            <div class="pred-glyph">{label}</div>
+            <div class="pred-meta">Confidence: {confidence:.1%}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    if confidence < 0.50:
+        st.warning(low_conf_text)
 
 
 def main() -> None:
@@ -132,15 +184,11 @@ def main() -> None:
                 st.image(preview, width=140, clamp=True)
                 st.caption("Box-centered (24 px max)")
             with c_pred:
-                st.markdown("**Top prediction**")
-                st.markdown(
-                    f"<div style='font-size:68px;font-weight:700;line-height:1.05'>"
-                    f"{EMNIST_LABELS[best_idx]}</div>",
-                    unsafe_allow_html=True,
+                render_prediction_card(
+                    EMNIST_LABELS[best_idx],
+                    best_conf,
+                    "Low confidence — try drawing bolder or clearer.",
                 )
-                st.caption(f"Confidence: {best_conf:.1%}")
-                if best_conf < 0.50:
-                    st.warning("Low confidence — try drawing bolder or clearer.")
                 st.bar_chart(
                     pd.DataFrame(
                         {"Probability": probs[top5_idx]},
@@ -159,22 +207,21 @@ def main() -> None:
 
             for col, (name, model) in zip(cols[1:], digit_models.items()):
                 probs = model(batch, training=False).numpy()[0]
+                if len(probs) != DIGIT_CLASSES:
+                    st.error(
+                        f"{name} outputs {len(probs)} classes, expected {DIGIT_CLASSES}. "
+                        "Re-run `python train_digits.py`."
+                    )
+                    return
                 pred = int(np.argmax(probs))
                 conf = float(probs[pred])
                 with col:
                     st.markdown(f"**{name}**")
-                    st.markdown(
-                        f"<div style='font-size:64px;font-weight:700;line-height:1.05'>"
-                        f"{pred}</div>",
-                        unsafe_allow_html=True,
-                    )
-                    st.caption(f"Confidence: {conf:.1%}")
-                    if conf < 0.50:
-                        st.warning("Low confidence")
+                    render_prediction_card(str(pred), conf, "Low confidence")
                     st.bar_chart(
                         pd.DataFrame(
                             {"Probability": probs},
-                            index=[str(i) for i in range(10)],
+                            index=[str(i) for i in range(DIGIT_CLASSES)],
                         ),
                         height=220,
                     )
