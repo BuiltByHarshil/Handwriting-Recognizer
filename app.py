@@ -28,26 +28,164 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+        .stApp {
+            background-color: #0b0f17;
+            color: #e6edf7;
+        }
         .block-container {
-            padding-top: 2rem;
-            padding-bottom: 2rem;
+            padding-top: 1.5rem;
+            padding-bottom: 2.5rem;
+            max-width: 1360px;
         }
-        .pred-card {
-            background: rgba(128, 128, 128, 0.08);
-            border: 1px solid rgba(128, 128, 128, 0.2);
-            border-radius: 12px;
-            padding: 0.9rem 1.15rem;
-            margin-bottom: 0.75rem;
+        [data-testid="stSidebar"] {
+            background-color: #0e131d;
+            border-right: 1px solid rgba(148, 163, 184, 0.14);
         }
-        .pred-glyph {
-            font-size: 60px;
+        .panel-card {
+            background: #121824;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 14px;
+            padding: 1.15rem 1.3rem;
+            margin-bottom: 1rem;
+        }
+        .panel-title {
+            font-size: 1.15rem;
             font-weight: 700;
-            line-height: 1.05;
-            margin: 0.15rem 0;
+            margin: 0 0 0.85rem 0;
+            color: #f1f5f9;
         }
-        .pred-meta {
+        .section-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 0.4rem;
+        }
+        .benchmark-row {
+            margin-bottom: 0.9rem;
+        }
+        .benchmark-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+        .acc-pill {
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            border-radius: 6px;
+            padding: 0.1rem 0.45rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .params-sub {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin: 0.15rem 0 0.35rem 0;
+        }
+        .bar-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(148, 163, 184, 0.16);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .bar-fill-green {
+            height: 100%;
+            background: linear-gradient(90deg, #2563eb, #10b981);
+            border-radius: 999px;
+        }
+        .bar-fill-blue {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #06b6d4);
+            border-radius: 999px;
+        }
+        .top-pred-box {
+            background: #172030;
+            border: 1px solid rgba(96, 165, 250, 0.25);
+            border-radius: 12px;
+            padding: 1rem 1.1rem;
+            text-align: center;
+        }
+        .top-pred-kicker {
+            font-size: 0.82rem;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+        .top-pred-char {
+            font-size: 3.4rem;
+            font-weight: 800;
+            line-height: 1.1;
+            color: #ffffff;
+            margin: 0.2rem 0 0.45rem 0;
+        }
+        .conf-badge {
+            display: inline-block;
+            background: rgba(20, 184, 166, 0.18);
+            color: #2dd4bf;
+            border: 1px solid rgba(45, 212, 191, 0.35);
+            border-radius: 999px;
+            padding: 0.15rem 0.65rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+        .conf-badge-low {
+            background: rgba(245, 158, 11, 0.18);
+            color: #fbbf24;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+        }
+        .top-pred-model {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin-top: 0.5rem;
+        }
+        .prob-row {
+            margin-bottom: 0.55rem;
+        }
+        .prob-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.84rem;
+            margin-bottom: 0.2rem;
+        }
+        .prob-label {
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+        .prob-val {
+            color: #cbd5e1;
+            font-variant-numeric: tabular-nums;
+        }
+        .secondary-model-card {
+            background: #101622;
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            border-radius: 10px;
+            padding: 0.75rem 0.95rem;
+            margin-top: 0.85rem;
+        }
+        .github-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: #cbd5e1;
+            text-decoration: none;
             font-size: 0.88rem;
-            opacity: 0.82;
+            font-weight: 500;
+            padding: 0.35rem 0.65rem;
+            border-radius: 8px;
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .github-link:hover {
+            color: #ffffff;
+            border-color: rgba(148, 163, 184, 0.4);
+        }
+        div[data-testid="stRadio"] > div {
+            gap: 0.4rem;
         }
     </style>
     """,
